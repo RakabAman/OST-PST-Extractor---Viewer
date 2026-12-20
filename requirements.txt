@@ -1,0 +1,4 @@
+PyQt5>=5.15,<5.16
+PyQtWebEngine>=5.15,<5.16
+# Windows only, Python 3.11 only (pre-built wheel of libpff-python)
+libpff-python @ https://github.com/Sygmei/wheels/raw/main/libpff_python-20211114-cp311-cp311-win_amd64.whl ; sys_platform == "win32"
