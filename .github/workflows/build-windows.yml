@@ -1,0 +1,122 @@
+# Builds a Windows app folder from ost_viewer.py with Nuitka (not PyInstaller).
+#
+# Why Nuitka: it turns the Python code into real compiled C code, so the exe
+# does not carry a self-extracting Python bundle - that bundle is what antivirus
+# programs most often flag in PyInstaller builds.
+# We also do NOT use --onefile (a self-extracting single exe looks suspicious
+# to antivirus). The result is a normal folder, zipped.
+#
+# Run it: Actions tab > "Build Windows app" > Run workflow
+# Release: push a tag like v7.1.0 and the zip is attached to a GitHub Release.
+
+name: Build Windows app
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write      # needed only to attach the zip to a release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          # DO NOT upgrade: the libpff (pypff) wheel is built for Python 3.11 only
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install nuitka ordered-set zstandard
+
+      - name: Check Python 3.11 and pypff (stops early if wrong)
+        shell: pwsh
+        run: |
+          python -c "import sys; assert sys.version_info[:2] == (3, 11), 'Wrong Python: ' + sys.version; import pypff; print('Python', sys.version.split()[0], '- pypff imports OK')"
+
+      - name: Work out version number
+        id: ver
+        shell: pwsh
+        run: |
+          $v = '0.0.0'
+          if ($env:GITHUB_REF -match '^refs/tags/v(\d+)\.(\d+)(?:\.(\d+))?') {
+            $patch = if ($Matches[3]) { $Matches[3] } else { '0' }
+            $v = "$($Matches[1]).$($Matches[2]).$patch"
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Version: $v"
+
+      - name: Build with Nuitka
+        shell: pwsh
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          $nuitkaArgs = @(
+            '--standalone',
+            '--assume-yes-for-downloads',
+            '--enable-plugin=pyqt5',
+            '--windows-console-mode=disable',
+            '--output-dir=build',
+            '--output-filename=OSTMailViewer',
+            '--company-name=Rakab Aman',
+            '--product-name=OST/PST Mail Viewer',
+            '--file-description=OST/PST Mail Viewer',
+            "--file-version=$v.0",
+            "--product-version=$v"
+          )
+          if (Test-Path 'email.ico') {
+            $nuitkaArgs += '--windows-icon-from-ico=email.ico'
+            $nuitkaArgs += '--include-data-files=email.ico=email.ico'
+          }
+          python -m nuitka @nuitkaArgs ost_viewer.py
+
+      - name: Smoke-test the built exe
+        shell: pwsh
+        run: |
+          # Starts the real exe in self-test mode: checks pypff and the
+          # web engine are really inside the package.
+          $exe = 'build\ost_viewer.dist\OSTMailViewer.exe'
+          if (-not (Test-Path $exe)) { throw "Build output not found: $exe" }
+          $p = Start-Process -FilePath $exe -ArgumentList '--selftest' -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Self-test timed out' }
+          $report = Join-Path $env:TEMP 'ostviewer_selftest.txt'
+          if (Test-Path $report) { Get-Content $report }
+          if ($p.ExitCode -ne 0) { throw "Self-test failed (exit code $($p.ExitCode))" }
+
+      - name: Package
+        id: pack
+        shell: pwsh
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          $zip = "OSTMailViewer-$v-win64.zip"
+          Rename-Item 'build\ost_viewer.dist' 'OSTMailViewer'
+          Compress-Archive -Path 'build\OSTMailViewer' -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zip" | Out-File -Encoding ascii "$zip.sha256"
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pack.outputs.zip }}
+          path: |
+            ${{ steps.pack.outputs.zip }}
+            ${{ steps.pack.outputs.zip }}.sha256
+
+      - name: Attach to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ steps.pack.outputs.zip }}
+            ${{ steps.pack.outputs.zip }}.sha256
