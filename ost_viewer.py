@@ -1,33 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-"""
-OST Mail Viewer – Read and browse OST/PST mailboxes
-Copyright (c) 2025
-
-Requires Python 3.11 with:
-    pip install PyQt5 PyQtWebEngine
-    pip install https://github.com/Sygmei/wheels/raw/main/libpff_python-20211114-cp311-cp311-win_amd64.whl
-
-Three modes:
-  * Extract   – run pffexport CLI or pypff, then scan the resulting folder
-  * Browse    – open an already-extracted folder
-  * Direct    – read an OST/PST in-place via pypff (metadata-only index,
-                bodies and attachments read on demand)
-
-v7.1 changes (phase 1: performance and fixes)
----------------------------------------------
-* Message list uses a real table model (fast with 100k+ messages, correct
-  sorting of size and date, no per-cell widgets)
-* Message bodies and attachments load on a background thread (no freezing)
-* Arrow keys now move between messages
-* Search waits 250 ms after typing instead of querying on every key
-* Direct indexing writes each message in one statement, in batches
-* Folder tree built from one query and shows message counts
-* Big HTML bodies (over 2 MB) no longer fail to show
-* Safer preview: scripts off, remote content blocked by default
-  (View > Load remote images), links open in the system browser
-"""
+""" OST Mail Viewer – Read and browse OST/PST mailboxes Copyright (c) 2025 Requires Python 3.11 with: pip install PyQt5 PyQtWebEngine pip install https://github.com/Sygmei/wheels/raw/main/libpff_python-20211114-cp311-cp311-win_amd64.whl Three modes: * Extract – run pffexport CLI or pypff, then scan the resulting folder * Browse – open an already-extracted folder * Direct – read an OST/PST in-place via pypff (metadata-only index, bodies and attachments read on demand) v7.1 changes (phase 1: performance and fixes) --------------------------------------------- * Message list uses a real table model (fast with 100k+ messages, correct sorting of size and date, no per-cell widgets) * Message bodies and attachments load on a background thread (no freezing) * Arrow keys now move between messages * Search waits 250 ms after typing instead of querying on every key * Direct indexing writes each message in one statement, in batches * Folder tree built from one query and shows message counts * Big HTML bodies (over 2 MB) no longer fail to show * Safer preview: scripts off, remote content blocked by default (View > Load remote images), links open in the system browser """
 
 import sys
 import os
@@ -81,8 +55,7 @@ APP_CACHE_ROOT = os.path.join(
 
 
 class OstLockedError(Exception):
-    """Raised when the OST/PST cannot be opened because another process
-    (typically Outlook) holds a byte-range lock on it."""
+    """Raised when the OST/PST cannot be opened because another process (typically Outlook) holds a byte-range lock on it."""
 
 
 # ----------------------------------------------------------------------
@@ -104,13 +77,7 @@ def find_pff_tool(tool_name):
 
 
 def direct_cache_dir(ost_path):
-    """
-    Return the cache directory for an OST/PST.
-
-    Tries <ost_dir>/<stem>.viewer/ first (portable, same drive as source).
-    Falls back to %LOCALAPPDATA%\\OSTMailViewer\\direct\\<stem>_<hash>\\ if
-    the source folder isn't writable.
-    """
+    """ Return the cache directory for an OST/PST. Tries <ost_dir>/<stem>.viewer/ first (portable, same drive as source). Falls back to %LOCALAPPDATA%\\OSTMailViewer\\direct\\<stem>_<hash>\\ if the source folder isn't writable. """
     ost_path = os.path.abspath(ost_path)
     stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_',
                   os.path.splitext(os.path.basename(ost_path))[0]) or 'mailbox'
@@ -132,16 +99,7 @@ def direct_cache_dir(ost_path):
 
 
 def open_ost_locked_safe(ost_path, log=print):
-    """
-    Open an OST/PST with pypff.
-
-    If another process (typically Outlook) holds a byte-range lock, copy
-    the file once to %TEMP%\\OSTMailViewer\\locked\\<hash>.ost and open the
-    copy. The copy is reused while the source mtime hasn't advanced.
-
-    Returns (pypff_file, effective_path).
-    Raises OstLockedError if even the copy fails.
-    """
+    """ Open an OST/PST with pypff. If another process (typically Outlook) holds a byte-range lock, copy the file once to %TEMP%\\OSTMailViewer\\locked\\<hash>.ost and open the copy. The copy is reused while the source mtime hasn't advanced. Returns (pypff_file, effective_path). Raises OstLockedError if even the copy fails. """
     ost_path = os.path.normpath(os.path.abspath(ost_path))
 
     # Attempt 1 – direct open
@@ -153,7 +111,7 @@ def open_ost_locked_safe(ost_path, log=print):
         msg = str(e).lower()
         if 'locked' not in msg and 'cannot access' not in msg:
             raise   # some other error – surface it as-is
-        log('  ! OST/PST is locked by another process; copying to TEMP.')
+        log(' ! OST/PST is locked by another process; copying to TEMP.')
 
     # Attempt 2 – copy to TEMP and open the copy
     temp_root = os.path.join(
@@ -173,8 +131,8 @@ def open_ost_locked_safe(ost_path, log=print):
             pass
 
     if need_copy:
-        log(f'  Copying {ost_path}')
-        log(f'      -> {temp_copy}')
+        log(f' Copying {ost_path}')
+        log(f' -> {temp_copy}')
         try:
             shutil.copy2(ost_path, temp_copy)
         except OSError as e:
@@ -192,7 +150,7 @@ def open_ost_locked_safe(ost_path, log=print):
         raise OstLockedError(
             "Could not open the OST/PST even after copying it to TEMP.\n\n"
             f"File: {ost_path}\n\nDetails: {e}")
-    log(f'  Opened a locked-OST copy: {temp_copy}')
+    log(f' Opened a locked-OST copy: {temp_copy}')
     return f, temp_copy
 
 
@@ -226,51 +184,10 @@ class MailDB:
         self.conn.execute('PRAGMA foreign_keys = ON;')
         self.conn.execute('PRAGMA cache_size = -32768;')   # 32 MB page cache
         self.conn.execute('PRAGMA temp_store = MEMORY;')
-        self.conn.execute('''
-            CREATE TABLE IF NOT EXISTS folders (
-                id INTEGER PRIMARY KEY,
-                name TEXT,
-                parent_id INTEGER,
-                full_path TEXT UNIQUE
-            )
-        ''')
-        self.conn.execute('''
-            CREATE TABLE IF NOT EXISTS messages (
-                id INTEGER PRIMARY KEY,
-                folder_id INTEGER,
-                subject TEXT,
-                sender_name TEXT,
-                sender_email TEXT,
-                date_utc DATETIME,
-                size INTEGER,
-                has_attachments BOOLEAN,
-                message_html_path TEXT,
-                outlook_headers_path TEXT,
-                internet_headers_path TEXT,
-                conversation_topic TEXT,
-                to_emails TEXT,
-                cc_emails TEXT,
-                pff_folder_path TEXT,
-                pff_msg_idx INTEGER,
-                FOREIGN KEY(folder_id) REFERENCES folders(id)
-            )
-        ''')
-        self.conn.execute('''
-            CREATE TABLE IF NOT EXISTS attachments (
-                id INTEGER PRIMARY KEY,
-                message_id INTEGER,
-                filename TEXT,
-                filepath TEXT,
-                size INTEGER,
-                FOREIGN KEY(message_id) REFERENCES messages(id)
-            )
-        ''')
-        self.conn.execute('''
-            CREATE TABLE IF NOT EXISTS meta (
-                key TEXT PRIMARY KEY,
-                value TEXT
-            )
-        ''')
+        self.conn.execute(''' CREATE TABLE IF NOT EXISTS folders ( id INTEGER PRIMARY KEY, name TEXT, parent_id INTEGER, full_path TEXT UNIQUE ) ''')
+        self.conn.execute(''' CREATE TABLE IF NOT EXISTS messages ( id INTEGER PRIMARY KEY, folder_id INTEGER, subject TEXT, sender_name TEXT, sender_email TEXT, date_utc DATETIME, size INTEGER, has_attachments BOOLEAN, message_html_path TEXT, outlook_headers_path TEXT, internet_headers_path TEXT, conversation_topic TEXT, to_emails TEXT, cc_emails TEXT, pff_folder_path TEXT, pff_msg_idx INTEGER, FOREIGN KEY(folder_id) REFERENCES folders(id) ) ''')
+        self.conn.execute(''' CREATE TABLE IF NOT EXISTS attachments ( id INTEGER PRIMARY KEY, message_id INTEGER, filename TEXT, filepath TEXT, size INTEGER, FOREIGN KEY(message_id) REFERENCES messages(id) ) ''')
+        self.conn.execute(''' CREATE TABLE IF NOT EXISTS meta ( key TEXT PRIMARY KEY, value TEXT ) ''')
         cur = self.conn.execute('PRAGMA table_info(messages)')
         cols = [r[1] for r in cur.fetchall()]
         if 'pff_folder_path' not in cols:
@@ -290,9 +207,7 @@ class MailDB:
         self.conn.commit()
 
     def begin_bulk(self):
-        """Faster writes while indexing. Safe: the index is rebuilt if
-        the app dies mid-scan (the scan only counts as done once the
-        'mode' meta row is written at the very end)."""
+        """Faster writes while indexing. Safe: the index is rebuilt if the app dies mid-scan (the scan only counts as done once the 'mode' meta row is written at the very end)."""
         self.conn.execute('PRAGMA synchronous = OFF;')
         self.conn.execute('PRAGMA journal_mode = MEMORY;')
 
@@ -331,22 +246,12 @@ class MailDB:
         row = cur.fetchone()
         return row['id'] if row else None
 
-    def insert_message(self, folder_id, subject, sender_name, sender_email, date_utc,
-                       size, has_attachments, html_path, outlook_path, internet_path,
-                       conversation_topic, to_emails, cc_emails,
-                       pff_folder_path=None, pff_msg_idx=None):
+    def insert_message(self, folder_id, subject, sender_name, sender_email, date_utc, size, has_attachments, html_path, outlook_path, internet_path, conversation_topic, to_emails, cc_emails, pff_folder_path=None, pff_msg_idx=None):
         rel_html = self._to_relative(html_path)
         rel_outlook = self._to_relative(outlook_path)
         rel_internet = self._to_relative(internet_path)
         cur = self.conn.cursor()
-        cur.execute('''
-            INSERT INTO messages
-            (folder_id, subject, sender_name, sender_email, date_utc, size,
-             has_attachments, message_html_path, outlook_headers_path,
-             internet_headers_path, conversation_topic, to_emails, cc_emails,
-             pff_folder_path, pff_msg_idx)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-        ''', (folder_id, subject, sender_name, sender_email, date_utc,
+        cur.execute(''' INSERT INTO messages (folder_id, subject, sender_name, sender_email, date_utc, size, has_attachments, message_html_path, outlook_headers_path, internet_headers_path, conversation_topic, to_emails, cc_emails, pff_folder_path, pff_msg_idx) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ''', (folder_id, subject, sender_name, sender_email, date_utc,
               size, has_attachments, rel_html, rel_outlook, rel_internet,
               conversation_topic, to_emails, cc_emails,
               pff_folder_path, pff_msg_idx))
@@ -354,10 +259,7 @@ class MailDB:
 
     def insert_attachment(self, message_id, filename, filepath, size):
         rel_path = self._to_relative(filepath)
-        self.conn.execute('''
-            INSERT INTO attachments (message_id, filename, filepath, size)
-            VALUES (?,?,?,?)
-        ''', (message_id, filename, rel_path, size))
+        self.conn.execute(''' INSERT INTO attachments (message_id, filename, filepath, size) VALUES (?,?,?,?) ''', (message_id, filename, rel_path, size))
 
     def get_folders(self, parent_id=None):
         cur = self.conn.cursor()
@@ -368,10 +270,7 @@ class MailDB:
         return cur.fetchall()
 
     def get_messages_for_folder(self, folder_id, search_text='', only_attachments=False):
-        query = '''
-            SELECT * FROM messages
-            WHERE folder_id = ?
-        '''
+        query = ''' SELECT * FROM messages WHERE folder_id = ? '''
         params = [folder_id]
         if search_text:
             query += ' AND (subject LIKE ? OR sender_email LIKE ? OR sender_name LIKE ?)'
@@ -397,8 +296,7 @@ class MailDB:
         return {r[0]: r[1] for r in cur.fetchall()}
 
     def get_message_rows(self, folder_id, search_text='', only_attachments=False):
-        """Light rows for the message list: only the columns the table shows.
-        Returns tuples (id, subject, sender, date_iso, size, has_att)."""
+        """Light rows for the message list: only the columns the table shows. Returns tuples (id, subject, sender, date_iso, size, has_att)."""
         query = ("SELECT id, subject, "
                  "COALESCE(NULLIF(sender_name, ''), sender_email, ''), "
                  "date_utc, size, has_attachments FROM messages WHERE folder_id = ?")
@@ -435,13 +333,7 @@ class MailDB:
         return result
 
     def get_all_attachments(self, search_text=''):
-        query = '''
-            SELECT a.id, a.filename, a.filepath, a.size,
-                   m.subject AS msg_subject, m.sender_name, m.date_utc, f.name AS folder_name
-            FROM attachments a
-            JOIN messages m ON a.message_id = m.id
-            JOIN folders f ON m.folder_id = f.id
-        '''
+        query = ''' SELECT a.id, a.filename, a.filepath, a.size, m.subject AS msg_subject, m.sender_name, m.date_utc, f.name AS folder_name FROM attachments a JOIN messages m ON a.message_id = m.id JOIN folders f ON m.folder_id = f.id '''
         params = []
         if search_text:
             query += ' WHERE a.filename LIKE ? OR m.subject LIKE ?'
@@ -739,7 +631,7 @@ class PFFExportDialog(QDialog):
                     self, 'Error',
                     'pypff is not installed in this Python.\n\n'
                     'Install with:\n'
-                    '    pip install https://github.com/Sygmei/wheels/raw/main/'
+                    ' pip install https://github.com/Sygmei/wheels/raw/main/'
                     'libpff_python-20211114-cp311-cp311-win_amd64.whl')
                 return
             self._run_pypff_extract(input_file, output_dir)
@@ -1073,7 +965,7 @@ class DirectScannerThread(QThread):
         self._counter = {'done': 0, 'total': 1, 'failed': 0}
 
     # ---------- helpers ----------
-    @staticmethod
+@staticmethod
     def _safe_name(name, fallback='unnamed'):
         if name is None:
             return fallback
@@ -1132,7 +1024,7 @@ class DirectScannerThread(QThread):
         except Exception:
             return 0
 
-    @staticmethod
+@staticmethod
     def _email_first(raw, field):
         if not raw:
             return ''
@@ -1150,7 +1042,7 @@ class DirectScannerThread(QThread):
         except Exception:
             return ''
 
-    @staticmethod
+@staticmethod
     def _emails_all(raw, field):
         if not raw:
             return ''
@@ -1252,7 +1144,7 @@ class DirectScannerThread(QThread):
                                     pff_path, i)
             except Exception as e:
                 self._counter['failed'] += 1
-                print(f'  ! message {i}: {e}')
+                print(f' ! message {i}: {e}')
             self._counter['done'] += 1
             done = self._counter['done']
             if done % 200 == 0:      # don't flood the UI thread
@@ -1337,7 +1229,7 @@ class DirectScannerThread(QThread):
                 att_rows.append((msg_id, self._probe_att_name(att, j), '',
                                  self._probe_att_size(att)))
             except Exception as e:
-                print(f'  ! attachment meta {j} of msg {msg_id}: {e}')
+                print(f' ! attachment meta {j} of msg {msg_id}: {e}')
         if att_rows:
             self.db.conn.executemany(
                 'INSERT INTO attachments (message_id, filename, filepath, size) '
@@ -1346,19 +1238,7 @@ class DirectScannerThread(QThread):
 # ----------------------------------------------------------------------
 # pypff-based extractor – writes a pffexport-compatible folder tree
 class PypffExtractThread(QThread):
-    """
-    Walks the whole pypff tree and writes an on-disk layout that mirrors
-    the source mailbox exactly (Root - Mailbox, Root - Public, …).
-
-    Layout:
-        <out_dir>/<target>/<pff structure>/
-            <Folder>/
-                Message NNNNNNNN/
-                    Message.html
-                    OutlookHeaders.txt
-                    InternetHeaders.txt
-                    Attachments/
-    """
+    """ Walks the whole pypff tree and writes an on-disk layout that mirrors the source mailbox exactly (Root - Mailbox, Root - Public, …). Layout: <out_dir>/<target>/<pff structure>/ <Folder>/ Message NNNNNNNN/ Message.html OutlookHeaders.txt InternetHeaders.txt Attachments/ """
     progress = pyqtSignal(int, int)
     status = pyqtSignal(str)
     finished = pyqtSignal(bool)
@@ -1375,7 +1255,7 @@ class PypffExtractThread(QThread):
         self._total = 1
 
     # ---------------- helpers ----------------
-    @staticmethod
+@staticmethod
     def _safe(name, fallback='unnamed'):
         if name is None:
             return fallback
@@ -1385,7 +1265,7 @@ class PypffExtractThread(QThread):
             return fallback
         return s[:180] or fallback
 
-    @staticmethod
+@staticmethod
     def _to_bytes(raw):
         if raw is None:
             return b''
@@ -1398,7 +1278,7 @@ class PypffExtractThread(QThread):
         except Exception:
             return b''
 
-    @staticmethod
+@staticmethod
     def _decode(b):
         if b is None:
             return ''
@@ -1409,7 +1289,7 @@ class PypffExtractThread(QThread):
         except UnicodeDecodeError:
             return b.decode('latin-1', errors='replace')
 
-    @staticmethod
+@staticmethod
     def _strip_mime_preamble(text):
         if not text:
             return ''
@@ -1495,7 +1375,7 @@ class PypffExtractThread(QThread):
             try:
                 self._extract_message(folder.get_sub_message(i), out_dir, i + 1)
             except Exception as e:
-                print(f'  ! message {i}: {e}')
+                print(f' ! message {i}: {e}')
             self._done += 1
             self.progress.emit(self._done, self._total)
 
@@ -1520,7 +1400,7 @@ class PypffExtractThread(QThread):
             try:
                 os.makedirs(sub_dir, exist_ok=True)
             except OSError as e:
-                print(f'  ! could not create {sub_dir}: {e}')
+                print(f' ! could not create {sub_dir}: {e}')
                 continue
             self._walk(sub, sub_dir)
 
@@ -1654,7 +1534,7 @@ class PypffExtractThread(QThread):
                     with open(target, 'wb') as fh:
                         fh.write(data)
                 except Exception as e:
-                    print(f'  ! attachment {j}: {e}')
+                    print(f' ! attachment {j}: {e}')
 
 # ----------------------------------------------------------------------
 # On-demand body/attachment reader for direct mode
@@ -1688,7 +1568,7 @@ class PffBodyLoader:
                 pass
             self.pff = None
 
-    @staticmethod
+@staticmethod
     def _decode(b):
         if b is None:
             return ''
@@ -1699,7 +1579,7 @@ class PffBodyLoader:
         except UnicodeDecodeError:
             return b.decode('latin-1', errors='replace')
 
-    @staticmethod
+@staticmethod
     def _strip_preamble(text):
         if not text:
             return ''
@@ -1793,9 +1673,7 @@ def format_date(iso):
 
 
 class MessageTableModel(QAbstractTableModel):
-    """Read-only model over plain tuples (id, subject, sender, date, size,
-    has_att). Far lighter than a QStandardItemModel: no per-cell objects,
-    and sorting uses the real values (size is a number, date is ISO text)."""
+    """Read-only model over plain tuples (id, subject, sender, date, size, has_att). Far lighter than a QStandardItemModel: no per-cell objects, and sorting uses the real values (size is a number, date is ISO text)."""
 
     HEADERS = ['Subject', 'Sender', 'Date', 'Size', 'Attachments']
     _SORT_KEYS = {
@@ -1872,9 +1750,7 @@ class MessageTableModel(QAbstractTableModel):
 # ----------------------------------------------------------------------
 # Background reader: owns its own pypff handle so the UI never waits
 class PffWorker(QThread):
-    """Reads message bodies and attachment bytes off the UI thread.
-    Only the newest body request is served; older ones are skipped, so
-    holding an arrow key never builds a backlog."""
+    """Reads message bodies and attachment bytes off the UI thread. Only the newest body request is served; older ones are skipped, so holding an arrow key never builds a backlog."""
     body_ready = pyqtSignal(int, str)            # msg_id, html
     attachment_ready = pyqtSignal(str, str)      # target path, error ('' = ok)
 
@@ -2230,7 +2106,7 @@ class MainWindow(QMainWindow):
                 self, 'pypff missing',
                 'pypff is not installed in this Python.\n\n'
                 'Install with:\n'
-                '    pip install https://github.com/Sygmei/wheels/raw/main/'
+                ' pip install https://github.com/Sygmei/wheels/raw/main/'
                 'libpff_python-20211114-cp311-cp311-win_amd64.whl\n'
                 'And run with Python 3.11.'
             )
@@ -2340,10 +2216,10 @@ class MainWindow(QMainWindow):
     def update_window_title(self):
         if self.mode == 'direct' and self.source_ost:
             self.setWindowTitle(
-                f'OST Mail Viewer  –  [Direct] {os.path.basename(self.source_ost)}')
+                f'OST Mail Viewer – [Direct] {os.path.basename(self.source_ost)}')
         elif self.root_path:
             self.setWindowTitle(
-                f'OST Mail Viewer  –  [Extracted] {self.root_path}')
+                f'OST Mail Viewer – [Extracted] {self.root_path}')
         else:
             self.setWindowTitle('OST Mail Viewer')
 
@@ -2422,7 +2298,7 @@ class MainWindow(QMainWindow):
         def build(parent_item, parent_id):
             for f in children.get(parent_id, []):
                 n = counts.get(f['id'], 0)
-                label = f"{f['name']}  ({n:,})" if n else (f['name'] or '')
+                label = f"{f['name']} ({n:,})" if n else (f['name'] or '')
                 item = QStandardItem(label)
                 item.setEditable(False)
                 item.setData(f['id'], Qt.UserRole)
@@ -2473,8 +2349,7 @@ class MainWindow(QMainWindow):
             self.show_message(msg_id)
 
     def show_html(self, html, msg_id=0, base_dir=None):
-        """Show HTML in the preview. Bodies above ~1.5 MB go through a temp
-        file because QWebEngineView.setHtml() cannot take more than 2 MB."""
+        """Show HTML in the preview. Bodies above ~1.5 MB go through a temp file because QWebEngineView.setHtml() cannot take more than 2 MB."""
         if len(html.encode('utf-8', errors='replace')) <= LARGE_HTML_BYTES:
             base = QUrl.fromLocalFile(base_dir + os.sep) if base_dir else QUrl()
             self.webview.setHtml(html, base)
@@ -2749,11 +2624,50 @@ class MainWindow(QMainWindow):
 
 # ----------------------------------------------------------------------
 def run_selftest():
-    """Used by the build pipeline: proves the packaged exe really contains
-    pypff and a working web engine. Result goes to a text file because the
-    exe has no console. Exit code 0 = everything fine."""
-    lines = [f'version: {APP_VERSION}',
-             f'pypff: {"ok" if HAS_PYPFF else "MISSING"}']
+    """Used by the build pipeline. Result goes to a text file because the exe has no console. The report is written step by step, so even if the web engine crashes the process, we still see how far it got. Exit code 0 = everything fine."""
+    import faulthandler
+    # CI runners have no GPU / desktop: keep Chromium simple.
+    os.environ.setdefault('QTWEBENGINE_CHROMIUM_FLAGS',
+                          '--no-sandbox --disable-gpu --disable-gpu-compositing')
+    os.environ.setdefault('QT_OPENGL', 'software')
+
+    path = os.path.join(tempfile.gettempdir(), 'ostviewer_selftest.txt')
+    fh = open(path, 'w', buffering=1)
+
+    def log(msg):
+        fh.write(msg + '\n')
+        fh.flush()
+        os.fsync(fh.fileno())
+
+    try:
+        faulthandler.enable(file=fh)
+    except Exception:
+        pass
+
+    log(f'version: {APP_VERSION}')
+    log(f'pypff: {"ok" if HAS_PYPFF else "MISSING"}')
+
+    # Static check: are the web engine files inside the package folder?
+    base = os.path.dirname(os.path.abspath(sys.argv[0]))
+    found = {}
+    for root, _dirs, files in os.walk(base):
+        for f in files:
+            fl = f.lower()
+            if fl == 'qtwebengineprocess.exe':
+                found['QtWebEngineProcess.exe'] = True
+            elif fl == 'icudtl.dat':
+                found['icudtl.dat'] = True
+            elif fl.endswith('.pak') and 'qtwebengine' in fl:
+                found['qtwebengine*.pak'] = True
+    need = ['QtWebEngineProcess.exe', 'icudtl.dat', 'qtwebengine*.pak']
+    missing = [n for n in need if n not in found]
+    for n in need:
+        log(f'file {n}: {"ok" if n in found else "MISSING"}')
+    static_ok = HAS_PYPFF and not missing
+    log(f'static: {"ok" if static_ok else "FAILED"}')
+
+    # Live check: actually load a page in the web engine.
+    log('webengine: starting')
     app = QApplication(sys.argv[:1])
     state = {'loaded': False}
     view = QWebEngineView()
@@ -2763,17 +2677,12 @@ def run_selftest():
         app.quit()
 
     view.loadFinished.connect(done)
-    QTimer.singleShot(60000, app.quit)          # give up after 60 s
+    QTimer.singleShot(60000, app.quit)
     view.setHtml('<p>selftest</p>')
     app.exec_()
-    lines.append(f'webengine: {"ok" if state["loaded"] else "FAILED"}')
-    try:
-        path = os.path.join(tempfile.gettempdir(), 'ostviewer_selftest.txt')
-        with open(path, 'w') as fh:
-            fh.write('\n'.join(lines) + '\n')
-    except OSError:
-        pass
-    return 0 if (HAS_PYPFF and state['loaded']) else 1
+    log(f'webengine: {"ok" if state["loaded"] else "FAILED"}')
+    fh.close()
+    return 0 if (static_ok and state['loaded']) else 1
 
 
 if __name__ == '__main__':
