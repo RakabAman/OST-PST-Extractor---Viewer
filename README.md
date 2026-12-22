@@ -95,7 +95,7 @@ Linux / macOS users: install `libpff` from source, then `pip install libpff-pyth
 
 Only needed for the CLI extract backend. The app searches:
 
-1. Next to `ost_viewer_v6.py`
+1. Next to `ost_viewer.py`
 2. Inside a `tools/` subfolder
 3. Anywhere on `PATH`
 
@@ -103,7 +103,7 @@ Example layout:
 
 ```
 OST-PST-Extractor---Viewer/
-├── ost_viewer_v6.py
+├── ost_viewer.py
 ├── pffexport.exe        ← optional
 ├── pffinfo.exe          ← optional
 └── tools/               ← or here
@@ -114,7 +114,7 @@ OST-PST-Extractor---Viewer/
 ### 4. Run
 
 ```bash
-py -3.11 ost_viewer_v6.py
+py -3.11 ost_viewer.py
 ```
 
 ---
@@ -337,6 +337,17 @@ All options are exposed in the **Extract OST/PST** dialog.
 
 ---
 
+## Download a ready-made Windows build
+
+Go to the **Releases** page and download `OSTMailViewer-<version>-win64.zip`, unzip it and run
+`OSTMailViewer.exe`. The build is made by GitHub Actions with Nuitka (not PyInstaller) as a plain
+folder, which triggers far fewer antivirus false alarms. The `.sha256` file lets you verify the zip.
+
+To build it yourself: *Actions → Build Windows app → Run workflow*, or push a tag such as `v7.1.0`
+to publish a release.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -354,7 +365,7 @@ All options are exposed in the **Extract OST/PST** dialog.
 
 ## License
 
-MIT License. See [`LICENSE`](LICENSE).
+GPL-3.0. See [`LICENSE`](LICENSE). (PyQt5 is GPL, so the app has to be too.)
 
 `libpff` is a separate project by Joachim Metz, distributed under the GNU LGPL v3. It is **not** bundled with this application.
 
