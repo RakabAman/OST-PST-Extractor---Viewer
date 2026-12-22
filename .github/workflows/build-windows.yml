@@ -84,22 +84,15 @@ jobs:
       - name: Smoke-test the built exe
         shell: pwsh
         run: |
-          # Starts the real exe in self-test mode. The exe writes a report
-          # step by step. Missing pypff / web engine files = hard failure.
-          # If only the live web engine page-load fails (no GPU on the CI
-          # runner), it is a warning, because the files are proven present.
+          # Starts the real exe in self-test mode: checks pypff and the
+          # web engine are really inside the package.
           $exe = 'build\ost_viewer.dist\OSTMailViewer.exe'
           if (-not (Test-Path $exe)) { throw "Build output not found: $exe" }
-          $report = Join-Path $env:TEMP 'ostviewer_selftest.txt'
-          Remove-Item $report -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath $exe -ArgumentList '--selftest' -PassThru
-          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host 'Self-test timed out' }
-          $text = ''
-          if (Test-Path $report) { $text = Get-Content $report -Raw; Write-Host $text }
-          else { Write-Host 'No report file was written (crashed before the first line).' }
-          Write-Host "Exit code: $($p.ExitCode)"
-          if ($text -notmatch 'static: ok') { throw 'Self-test: pypff or web engine files are missing (see report above)' }
-          if ($p.ExitCode -ne 0) { Write-Host '::warning::Live web engine check failed on the CI runner; files are present.' }
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Self-test timed out' }
+          $report = Join-Path $env:TEMP 'ostviewer_selftest.txt'
+          if (Test-Path $report) { Get-Content $report }
+          if ($p.ExitCode -ne 0) { throw "Self-test failed (exit code $($p.ExitCode))" }
 
       - name: Package
         id: pack
