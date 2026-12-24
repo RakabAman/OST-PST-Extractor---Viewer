@@ -51,18 +51,7 @@ Three workflows, one UI:
 
 ---
 
-## Screenshots
 
-> Add screenshots here.
-
-```
-docs/screenshot-direct-mode.png
-docs/screenshot-extract-dialog.png
-docs/screenshot-attachments.png
-docs/screenshot-full-tree.png
-```
-
----
 
 ## Requirements
 
